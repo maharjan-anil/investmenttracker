@@ -181,11 +181,10 @@
         <i class="bi bi-cloud-check"></i> Synced
     </div>
 
-    <!-- Navbar -->
+    <!-- Navbar (Reset Button Removed) -->
     <nav class="navbar navbar-custom sticky-top">
         <div class="container-fluid">
             <span class="navbar-brand mb-0 h1"><i class="bi bi-book-half me-2"></i>Bookstore Investment</span>
-            <button class="btn btn-outline-light btn-sm" onclick="resetData()"><i class="bi bi-arrow-clockwise"></i></button>
         </div>
     </nav>
 
@@ -449,7 +448,6 @@
   appId: "1:89110957640:web:bc9b484ce26e8af61b927d",
   measurementId: "G-5VKZPFGL0J"
 };
-
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
 
@@ -461,7 +459,6 @@
         let suppliers = [];
         let budget = 0;
         
-        // Edit State Tracking
         let editingId = null;
         let editingType = null;
 
@@ -564,7 +561,7 @@
         }
 
         // ============================================
-        // MODAL HELPER FUNCTIONS (For Edit/Add)
+        // MODAL HELPER FUNCTIONS
         // ============================================
         function prepareAdd(type) {
             editingId = null;
@@ -591,7 +588,6 @@
             document.querySelector(`#${modalId} .btn-save`).innerText = defaultBtnText;
         }
 
-        // Reset state when modal is closed
         document.getElementById('addExpenseModal').addEventListener('hidden.bs.modal', () => resetModalState('addExpenseModal', 'Add New Expense', 'Save Expense'));
         document.getElementById('addCreditModal').addEventListener('hidden.bs.modal', () => resetModalState('addCreditModal', 'Add Credit / Udharo', 'Save Credit'));
         document.getElementById('addSupplierModal').addEventListener('hidden.bs.modal', () => resetModalState('addSupplierModal', 'Add Supplier', 'Save Supplier'));
@@ -601,7 +597,7 @@
         }
 
         // ============================================
-        // EXPENSE FUNCTIONS (Add & Edit)
+        // EXPENSE FUNCTIONS
         // ============================================
         function editExpense(id) {
             const exp = expenses.find(e => e.id === id);
@@ -675,7 +671,7 @@
         }
 
         // ============================================
-        // CREDIT FUNCTIONS (Add & Edit)
+        // CREDIT FUNCTIONS
         // ============================================
         function editCredit(id) {
             const cred = credits.find(c => c.id === id);
@@ -755,7 +751,7 @@
         }
 
         // ============================================
-        // SUPPLIER FUNCTIONS (Add & Edit)
+        // SUPPLIER FUNCTIONS
         // ============================================
         function editSupplier(id) {
             const sup = suppliers.find(s => s.id === id);
@@ -831,7 +827,7 @@
         }
 
         // ============================================
-        // DELETE & RESET FUNCTIONS
+        // DELETE FUNCTION (Individual records only)
         // ============================================
         async function deleteRecord(type, id) {
             if (!confirm('Are you sure you want to delete this?')) return;
@@ -847,23 +843,6 @@
             } catch (error) {
                 console.error('Error deleting:', error);
                 alert('Error deleting. Please try again.');
-            }
-        }
-
-        async function resetData() {
-            if (!confirm('This will delete ALL data from cloud. Are you sure?')) return;
-            try {
-                const collections = ['expenses', 'credits', 'suppliers', 'settings'];
-                for (let collection of collections) {
-                    const snapshot = await db.collection(collection).get();
-                    const batch = db.batch();
-                    snapshot.docs.forEach(doc => batch.delete(doc.ref));
-                    await batch.commit();
-                }
-                location.reload();
-            } catch (error) {
-                console.error('Error resetting data:', error);
-                alert('Error resetting data.');
             }
         }
 
