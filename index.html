@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bookstore Investment Tracker</title>
+    
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0d6efd">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    
+    <!-- Bootstrap 5 & Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    
+    <style>
+        :root {
+            --primary-blue: #0d6efd;
+            --light-blue: #e7f1ff;
+        }
+        body {
+            background-color: #f8f9fa;
+            padding-bottom: 70px;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        .navbar-custom {
+            background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .navbar-custom .navbar-brand {
+            color: white;
+            font-weight: 600;
+        }
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: white;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            display: flex;
+            justify-content: space-around;
+            padding: 8px 0;
+        }
+        .nav-item-custom {
+            text-align: center;
+            color: #6c757d;
+            text-decoration: none;
+            font-size: 0.8rem;
+            padding: 5px 10px;
+            border-radius: 8px;
+            transition: 0.3s;
+        }
+        .nav-item-custom.active {
+            color: var(--primary-blue);
+            background: var(--light-blue);
+            font-weight: 600;
+        }
+        .nav-item-custom i {
+            font-size: 1.4rem;
+            display: block;
+            margin-bottom: 2px;
+        }
+        .page-section {
+            display: none;
+            animation: fadeIn 0.3s ease-in;
+        }
+        .page-section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .stat-card {
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+        }
+        .stat-card .icon-box {
+            width: 45px;
+            height: 45px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+        .record-card {
+            border-left: 4px solid var(--primary-blue);
+            border-radius: 8px;
+            background: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .btn-primary-custom {
+            background: var(--primary-blue);
+            border: none;
+            border-radius: 20px;
+            padding: 8px 20px;
+            font-weight: 500;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #adb5bd;
+        }
+        .empty-state i {
+            font-size: 3rem;
+            margin-bottom: 10px;
+        }
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        .sync-indicator {
+            position: fixed;
+            top: 70px;
+            right: 10px;
+            background: #28a745;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 0.75rem;
+            display: none;
+            z-index: 1001;
+        }
+        .sync-indicator.show {
+            display: block;
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); }
+            to { transform: translateX(0); }
+        }
+        .remaining-card {
+            background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+            color: white;
+        }
+        .remaining-card.text-danger-custom {
+            background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);
+        }
+        .remaining-card.text-warning-custom {
+            background: linear-gradient(135deg, #ffc107 0%, #d39e00 100%);
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-3 text-muted">Loading data from cloud...</p>
+        </div>
+    </div>
+
+    <!-- Sync Indicator -->
+    <div id="syncIndicator" class="sync-indicator">
+        <i class="bi bi-cloud-check"></i> Synced
+    </div>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-custom sticky-top">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h1"><i class="bi bi-book-half me-2"></i>Bookstore Investment</span>
+            <button class="btn btn-outline-light btn-sm" onclick="resetData()"><i class="bi bi-arrow-clockwise"></i></button>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container mt-3">
+        
+        <!-- Dashboard Section -->
+        <div id="dashboard" class="page-section active">
+            <h5 class="mb-3 text-primary">Investment Overview</h5>
+            
+            <div class="col-12 mb-4">
+                <div id="remainingCard" class="card stat-card p-4 remaining-card">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <small class="text-white-50 fw-bold">REMAINING BUDGET (बाँकी बजेट)</small>
+                            <h2 class="mb-1 fw-bold" id="remainingBudget">Rs. 0</h2>
+                            <small id="budgetStatus" class="text-white-50">✅ Healthy (ठिक छ)</small>
+                        </div>
+                        <div class="icon-box bg-white text-primary"><i class="bi bi-piggy-bank"></i></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-6">
+                    <div class="card stat-card p-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted">Total Budget</small>
+                                <h5 class="mb-0" id="totalBudget">Rs. 0</h5>
+                            </div>
+                            <div class="icon-box bg-light text-primary"><i class="bi bi-wallet2"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="card stat-card p-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted">Total Spent</small>
+                                <h5 class="mb-0 text-danger" id="totalSpent">Rs. 0</h5>
+                            </div>
+                            <div class="icon-box bg-light text-danger"><i class="bi bi-cart-check"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="card stat-card p-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted">Pending Credit</small>
+                                <h5 class="mb-0 text-warning" id="totalCredit">Rs. 0</h5>
+                            </div>
+                            <div class="icon-box bg-light text-warning"><i class="bi bi-receipt"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="card stat-card p-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted">Suppliers</small>
+                                <h5 class="mb-0 text-success" id="totalSuppliers">0</h5>
+                            </div>
+                            <div class="icon-box bg-light text-success"><i class="bi bi-people"></i></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card p-3 mb-3">
+                <label class="form-label fw-bold">Set Total Investment Budget:</label>
+                <div class="input-group">
+                    <span class="input-group-text">Rs.</span>
+                    <input type="number" class="form-control" id="budgetInput" placeholder="Enter total budget">
+                    <button class="btn btn-primary" onclick="saveBudget()">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Expenses Section -->
+        <div id="expenses" class="page-section">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="text-primary mb-0">Expense Records</h5>
+                <button class="btn btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addExpenseModal" onclick="prepareAdd('expense')">
+                    <i class="bi bi-plus-lg"></i> Add
+                </button>
+            </div>
+            <div id="expenseList"></div>
+        </div>
+
+        <!-- Credits Section -->
+        <div id="credits" class="page-section">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="text-primary mb-0">Credit / Udharo</h5>
+                <button class="btn btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addCreditModal" onclick="prepareAdd('credit')">
+                    <i class="bi bi-plus-lg"></i> Add
+                </button>
+            </div>
+            <div id="creditList"></div>
+        </div>
+
+        <!-- Suppliers Section -->
+        <div id="suppliers" class="page-section">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="text-primary mb-0">Supplier Details</h5>
+                <button class="btn btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addSupplierModal" onclick="prepareAdd('supplier')">
+                    <i class="bi bi-plus-lg"></i> Add
+                </button>
+            </div>
+            <div id="supplierList"></div>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <div class="bottom-nav">
+        <a href="#" class="nav-item-custom active" data-target="dashboard">
+            <i class="bi bi-house-door"></i> Home
+        </a>
+        <a href="#" class="nav-item-custom" data-target="expenses">
+            <i class="bi bi-receipt-cutoff"></i> Expenses
+        </a>
+        <a href="#" class="nav-item-custom" data-target="credits">
+            <i class="bi bi-credit-card"></i> Credit
+        </a>
+        <a href="#" class="nav-item-custom" data-target="suppliers">
+            <i class="bi bi-person-lines-fill"></i> Suppliers
+        </a>
+    </div>
+
+    <!-- Add/Edit Expense Modal -->
+    <div class="modal fade" id="addExpenseModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title" id="expenseModalTitle">Add New Expense</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Date</label>
+                        <input type="date" class="form-control" id="expDate">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Category</label>
+                        <select class="form-select" id="expCategory">
+                            <option>Interior & Furniture</option>
+                            <option>Shop Rent/Advance</option>
+                            <option>Licenses & Registration</option>
+                            <option>Initial Stock (Books)</option>
+                            <option>Electronics (PC, Printer)</option>
+                            <option>Marketing & Branding</option>
+                            <option>Other</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <input type="text" class="form-control" id="expDesc" placeholder="e.g., 2 Racks, 1 Table">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Amount (Rs.)</label>
+                        <input type="number" class="form-control" id="expAmount" placeholder="0">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-save" id="btnSaveExpense" onclick="saveExpense()">Save Expense</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Credit Modal -->
+    <div class="modal fade" id="addCreditModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title" id="creditModalTitle">Add Credit / Udharo</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Supplier Name</label>
+                        <input type="text" class="form-control" id="credSupplier" placeholder="Supplier ko naam">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Item / Details</label>
+                        <input type="text" class="form-control" id="credItem" placeholder="e.g., 50 Books, 1 AC">
+                    </div>
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label class="form-label">Total Amount</label>
+                            <input type="number" class="form-control" id="credTotal" placeholder="0">
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label class="form-label">Paid Amount</label>
+                            <input type="number" class="form-control" id="credPaid" placeholder="0">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Due Date</label>
+                        <input type="date" class="form-control" id="credDue">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-warning btn-save" id="btnSaveCredit" onclick="saveCredit()">Save Credit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Supplier Modal -->
+    <div class="modal fade" id="addSupplierModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="supplierModalTitle">Add Supplier</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Name / Company</label>
+                        <input type="text" class="form-control" id="supName">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Phone Number</label>
+                        <input type="tel" class="form-control" id="supPhone">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Address</label>
+                        <input type="text" class="form-control" id="supAddress">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Items Supplied</label>
+                        <input type="text" class="form-control" id="supItems" placeholder="e.g., Books, Stationery">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success btn-save" id="btnSaveSupplier" onclick="saveSupplier()">Save Supplier</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- App Logic with Firebase -->
+    <script>
+        // ============================================
+        // 🔥 FIREBASE CONFIGURATION
+        // ============================================
+        const firebaseConfig = {
+  apiKey: "AIzaSyAywqA6tz-OTdxk7oTq_r_VIqOrP6e5Oeo",
+  authDomain: "bookstore-investment-tracker.firebaseapp.com",
+  projectId: "bookstore-investment-tracker",
+  storageBucket: "bookstore-investment-tracker.firebasestorage.app",
+  messagingSenderId: "89110957640",
+  appId: "1:89110957640:web:bc9b484ce26e8af61b927d",
+  measurementId: "G-5VKZPFGL0J"
+};
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // ============================================
+        // DATA VARIABLES & EDIT STATE
+        // ============================================
+        let expenses = [];
+        let credits = [];
+        let suppliers = [];
+        let budget = 0;
+        
+        // Edit State Tracking
+        let editingId = null;
+        let editingType = null;
+
+        // ============================================
+        // NAVIGATION LOGIC
+        // ============================================
+        document.querySelectorAll('.nav-item-custom').forEach(item => {
+            item.addEventListener('click', function(e) {
+                e.preventDefault();
+                document.querySelectorAll('.nav-item-custom').forEach(i => i.classList.remove('active'));
+                this.classList.add('active');
+                document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
+                document.getElementById(this.dataset.target).classList.add('active');
+            });
+        });
+
+        // ============================================
+        // FIREBASE DATA LOADING
+        // ============================================
+        async function loadAllData() {
+            try {
+                const budgetDoc = await db.collection('settings').doc('budget').get();
+                if (budgetDoc.exists) budget = budgetDoc.data().amount || 0;
+
+                const expensesSnapshot = await db.collection('expenses').orderBy('createdAt', 'desc').get();
+                expenses = expensesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                const creditsSnapshot = await db.collection('credits').orderBy('createdAt', 'desc').get();
+                credits = creditsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                const suppliersSnapshot = await db.collection('suppliers').orderBy('createdAt', 'desc').get();
+                suppliers = suppliersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                updateDashboard();
+                renderExpenses();
+                renderCredits();
+                renderSuppliers();
+                document.getElementById('loadingOverlay').style.display = 'none';
+            } catch (error) {
+                console.error('Error loading data:', error);
+                alert('Error loading data. Please check Firebase configuration.');
+                document.getElementById('loadingOverlay').style.display = 'none';
+            }
+        }
+
+        function showSyncIndicator() {
+            const indicator = document.getElementById('syncIndicator');
+            indicator.classList.add('show');
+            setTimeout(() => indicator.classList.remove('show'), 2000);
+        }
+
+        // ============================================
+        // DASHBOARD LOGIC
+        // ============================================
+        function updateDashboard() {
+            const totalBudget = Number(budget);
+            const totalExpenses = expenses.reduce((sum, exp) => sum + Number(exp.amount), 0);
+            const totalPendingCredit = credits.reduce((sum, cred) => sum + (Number(cred.total) - Number(cred.paid)), 0);
+            const remainingBudget = totalBudget - (totalExpenses + totalPendingCredit);
+
+            document.getElementById('totalBudget').innerText = 'Rs. ' + totalBudget.toLocaleString();
+            document.getElementById('totalSpent').innerText = 'Rs. ' + totalExpenses.toLocaleString();
+            document.getElementById('totalCredit').innerText = 'Rs. ' + totalPendingCredit.toLocaleString();
+            document.getElementById('totalSuppliers').innerText = suppliers.length;
+            document.getElementById('budgetInput').value = totalBudget;
+
+            const remainingEl = document.getElementById('remainingBudget');
+            const statusEl = document.getElementById('budgetStatus');
+            const cardEl = document.getElementById('remainingCard');
+            
+            remainingEl.innerText = 'Rs. ' + remainingBudget.toLocaleString();
+            cardEl.classList.remove('text-danger-custom', 'text-warning-custom');
+            
+            if (remainingBudget < 0) {
+                statusEl.innerText = '⚠️ Budget Overrun! (बजेट नाघ्यो)';
+                cardEl.classList.add('text-danger-custom');
+            } else if (remainingBudget < (totalBudget * 0.2) && totalBudget > 0) {
+                statusEl.innerText = '⚠️ Low Budget (कम बजेट बाँकी)';
+                cardEl.classList.add('text-warning-custom');
+            } else {
+                statusEl.innerText = '✅ Healthy (ठिक छ)';
+            }
+        }
+
+        async function saveBudget() {
+            const newBudget = document.getElementById('budgetInput').value || 0;
+            try {
+                await db.collection('settings').doc('budget').set({
+                    amount: Number(newBudget),
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                budget = newBudget;
+                updateDashboard();
+                showSyncIndicator();
+                alert('Budget saved successfully!');
+            } catch (error) {
+                console.error('Error saving budget:', error);
+                alert('Error saving budget.');
+            }
+        }
+
+        // ============================================
+        // MODAL HELPER FUNCTIONS (For Edit/Add)
+        // ============================================
+        function prepareAdd(type) {
+            editingId = null;
+            editingType = type;
+            if (type === 'expense') {
+                document.getElementById('expenseModalTitle').innerText = 'Add New Expense';
+                document.getElementById('btnSaveExpense').innerText = 'Save Expense';
+                clearForm(['expDate', 'expDesc', 'expAmount']);
+            } else if (type === 'credit') {
+                document.getElementById('creditModalTitle').innerText = 'Add Credit / Udharo';
+                document.getElementById('btnSaveCredit').innerText = 'Save Credit';
+                clearForm(['credSupplier', 'credItem', 'credTotal', 'credPaid', 'credDue']);
+            } else if (type === 'supplier') {
+                document.getElementById('supplierModalTitle').innerText = 'Add Supplier';
+                document.getElementById('btnSaveSupplier').innerText = 'Save Supplier';
+                clearForm(['supName', 'supPhone', 'supAddress', 'supItems']);
+            }
+        }
+
+        function resetModalState(modalId, defaultTitle, defaultBtnText) {
+            editingId = null;
+            editingType = null;
+            document.querySelector(`#${modalId} .modal-title`).innerText = defaultTitle;
+            document.querySelector(`#${modalId} .btn-save`).innerText = defaultBtnText;
+        }
+
+        // Reset state when modal is closed
+        document.getElementById('addExpenseModal').addEventListener('hidden.bs.modal', () => resetModalState('addExpenseModal', 'Add New Expense', 'Save Expense'));
+        document.getElementById('addCreditModal').addEventListener('hidden.bs.modal', () => resetModalState('addCreditModal', 'Add Credit / Udharo', 'Save Credit'));
+        document.getElementById('addSupplierModal').addEventListener('hidden.bs.modal', () => resetModalState('addSupplierModal', 'Add Supplier', 'Save Supplier'));
+
+        function clearForm(ids) {
+            ids.forEach(id => document.getElementById(id).value = '');
+        }
+
+        // ============================================
+        // EXPENSE FUNCTIONS (Add & Edit)
+        // ============================================
+        function editExpense(id) {
+            const exp = expenses.find(e => e.id === id);
+            if (!exp) return;
+            document.getElementById('expDate').value = exp.date;
+            document.getElementById('expCategory').value = exp.category;
+            document.getElementById('expDesc').value = exp.desc;
+            document.getElementById('expAmount').value = exp.amount;
+            
+            editingId = id;
+            editingType = 'expense';
+            document.getElementById('expenseModalTitle').innerText = 'Edit Expense';
+            document.getElementById('btnSaveExpense').innerText = 'Update Expense';
+            
+            new bootstrap.Modal(document.getElementById('addExpenseModal')).show();
+        }
+
+        async function saveExpense() {
+            const data = {
+                date: document.getElementById('expDate').value,
+                category: document.getElementById('expCategory').value,
+                desc: document.getElementById('expDesc').value,
+                amount: Number(document.getElementById('expAmount').value),
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            if (!data.amount) return alert('Please enter amount');
+
+            try {
+                if (editingType === 'expense' && editingId) {
+                    await db.collection('expenses').doc(editingId).update(data);
+                    const index = expenses.findIndex(e => e.id === editingId);
+                    expenses[index] = { id: editingId, ...data };
+                } else {
+                    data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                    const docRef = await db.collection('expenses').add(data);
+                    expenses.unshift({ id: docRef.id, ...data });
+                }
+                renderExpenses();
+                updateDashboard();
+                showSyncIndicator();
+                bootstrap.Modal.getInstance(document.getElementById('addExpenseModal')).hide();
+            } catch (error) {
+                console.error('Error saving expense:', error);
+                alert('Error saving expense.');
+            }
+        }
+
+        function renderExpenses() {
+            const list = document.getElementById('expenseList');
+            if (expenses.length === 0) {
+                list.innerHTML = `<div class="empty-state"><i class="bi bi-receipt"></i><p>No expenses recorded yet.</p></div>`;
+                return;
+            }
+            list.innerHTML = expenses.map(exp => `
+                <div class="card record-card p-3 mb-2">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="mb-1">${exp.desc || exp.category}</h6>
+                            <small class="text-muted">${exp.category} • ${exp.date}</small>
+                        </div>
+                        <div class="text-end">
+                            <h6 class="text-danger mb-1">Rs. ${Number(exp.amount).toLocaleString()}</h6>
+                            <div class="mt-1">
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="editExpense('${exp.id}')"><i class="bi bi-pencil"></i></button>
+                                <button class="btn btn-sm btn-outline-danger" onclick="deleteRecord('expenses', '${exp.id}')"><i class="bi bi-trash"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ============================================
+        // CREDIT FUNCTIONS (Add & Edit)
+        // ============================================
+        function editCredit(id) {
+            const cred = credits.find(c => c.id === id);
+            if (!cred) return;
+            document.getElementById('credSupplier').value = cred.supplier;
+            document.getElementById('credItem').value = cred.item;
+            document.getElementById('credTotal').value = cred.total;
+            document.getElementById('credPaid').value = cred.paid;
+            document.getElementById('credDue').value = cred.due;
+            
+            editingId = id;
+            editingType = 'credit';
+            document.getElementById('creditModalTitle').innerText = 'Edit Credit / Udharo';
+            document.getElementById('btnSaveCredit').innerText = 'Update Credit';
+            
+            new bootstrap.Modal(document.getElementById('addCreditModal')).show();
+        }
+
+        async function saveCredit() {
+            const data = {
+                supplier: document.getElementById('credSupplier').value,
+                item: document.getElementById('credItem').value,
+                total: Number(document.getElementById('credTotal').value),
+                paid: Number(document.getElementById('credPaid').value),
+                due: document.getElementById('credDue').value,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            if (!data.total) return alert('Please enter total amount');
+
+            try {
+                if (editingType === 'credit' && editingId) {
+                    await db.collection('credits').doc(editingId).update(data);
+                    const index = credits.findIndex(c => c.id === editingId);
+                    credits[index] = { id: editingId, ...data };
+                } else {
+                    data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                    const docRef = await db.collection('credits').add(data);
+                    credits.unshift({ id: docRef.id, ...data });
+                }
+                renderCredits();
+                updateDashboard();
+                showSyncIndicator();
+                bootstrap.Modal.getInstance(document.getElementById('addCreditModal')).hide();
+            } catch (error) {
+                console.error('Error saving credit:', error);
+                alert('Error saving credit.');
+            }
+        }
+
+        function renderCredits() {
+            const list = document.getElementById('creditList');
+            if (credits.length === 0) {
+                list.innerHTML = `<div class="empty-state"><i class="bi bi-credit-card"></i><p>No credit records.</p></div>`;
+                return;
+            }
+            list.innerHTML = credits.map(cred => {
+                let due = Number(cred.total) - Number(cred.paid);
+                return `
+                <div class="card record-card p-3 mb-2" style="border-left-color: #ffc107;">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="mb-1">${cred.item}</h6>
+                            <small class="text-muted">${cred.supplier} • Due: ${cred.due}</small>
+                        </div>
+                        <div class="text-end">
+                            <h6 class="text-warning mb-1">Rs. ${due.toLocaleString()}</h6>
+                            <small class="text-muted">of ${Number(cred.total).toLocaleString()}</small>
+                            <div class="mt-1">
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="editCredit('${cred.id}')"><i class="bi bi-pencil"></i></button>
+                                <button class="btn btn-sm btn-outline-danger" onclick="deleteRecord('credits', '${cred.id}')"><i class="bi bi-trash"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        // ============================================
+        // SUPPLIER FUNCTIONS (Add & Edit)
+        // ============================================
+        function editSupplier(id) {
+            const sup = suppliers.find(s => s.id === id);
+            if (!sup) return;
+            document.getElementById('supName').value = sup.name;
+            document.getElementById('supPhone').value = sup.phone;
+            document.getElementById('supAddress').value = sup.address;
+            document.getElementById('supItems').value = sup.items;
+            
+            editingId = id;
+            editingType = 'supplier';
+            document.getElementById('supplierModalTitle').innerText = 'Edit Supplier';
+            document.getElementById('btnSaveSupplier').innerText = 'Update Supplier';
+            
+            new bootstrap.Modal(document.getElementById('addSupplierModal')).show();
+        }
+
+        async function saveSupplier() {
+            const data = {
+                name: document.getElementById('supName').value,
+                phone: document.getElementById('supPhone').value,
+                address: document.getElementById('supAddress').value,
+                items: document.getElementById('supItems').value,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            if (!data.name) return alert('Please enter supplier name');
+
+            try {
+                if (editingType === 'supplier' && editingId) {
+                    await db.collection('suppliers').doc(editingId).update(data);
+                    const index = suppliers.findIndex(s => s.id === editingId);
+                    suppliers[index] = { id: editingId, ...data };
+                } else {
+                    data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                    const docRef = await db.collection('suppliers').add(data);
+                    suppliers.unshift({ id: docRef.id, ...data });
+                }
+                renderSuppliers();
+                updateDashboard();
+                showSyncIndicator();
+                bootstrap.Modal.getInstance(document.getElementById('addSupplierModal')).hide();
+            } catch (error) {
+                console.error('Error saving supplier:', error);
+                alert('Error saving supplier.');
+            }
+        }
+
+        function renderSuppliers() {
+            const list = document.getElementById('supplierList');
+            if (suppliers.length === 0) {
+                list.innerHTML = `<div class="empty-state"><i class="bi bi-people"></i><p>No suppliers added.</p></div>`;
+                return;
+            }
+            list.innerHTML = suppliers.map(sup => `
+                <div class="card record-card p-3 mb-2" style="border-left-color: #198754;">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="mb-1">${sup.name}</h6>
+                            <small class="text-muted"><i class="bi bi-telephone"></i> ${sup.phone}</small><br>
+                            <small class="text-muted"><i class="bi bi-geo-alt"></i> ${sup.address}</small><br>
+                            <small class="text-muted"><i class="bi bi-box"></i> ${sup.items}</small>
+                        </div>
+                        <div>
+                            <a href="tel:${sup.phone}" class="btn btn-sm btn-outline-success mb-1"><i class="bi bi-telephone"></i></a><br>
+                            <div class="mt-1">
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="editSupplier('${sup.id}')"><i class="bi bi-pencil"></i></button>
+                                <button class="btn btn-sm btn-outline-danger" onclick="deleteRecord('suppliers', '${sup.id}')"><i class="bi bi-trash"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ============================================
+        // DELETE & RESET FUNCTIONS
+        // ============================================
+        async function deleteRecord(type, id) {
+            if (!confirm('Are you sure you want to delete this?')) return;
+            try {
+                await db.collection(type).doc(id).delete();
+                if (type === 'expenses') expenses = expenses.filter(e => e.id !== id);
+                if (type === 'credits') credits = credits.filter(c => c.id !== id);
+                if (type === 'suppliers') suppliers = suppliers.filter(s => s.id !== id);
+                
+                renderExpenses(); renderCredits(); renderSuppliers();
+                updateDashboard();
+                showSyncIndicator();
+            } catch (error) {
+                console.error('Error deleting:', error);
+                alert('Error deleting. Please try again.');
+            }
+        }
+
+        async function resetData() {
+            if (!confirm('This will delete ALL data from cloud. Are you sure?')) return;
+            try {
+                const collections = ['expenses', 'credits', 'suppliers', 'settings'];
+                for (let collection of collections) {
+                    const snapshot = await db.collection(collection).get();
+                    const batch = db.batch();
+                    snapshot.docs.forEach(doc => batch.delete(doc.ref));
+                    await batch.commit();
+                }
+                location.reload();
+            } catch (error) {
+                console.error('Error resetting data:', error);
+                alert('Error resetting data.');
+            }
+        }
+
+        // ============================================
+        // INITIALIZE APP
+        // ============================================
+        loadAllData();
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('Service Worker Registered'))
+                    .catch(err => console.log('Service Worker Error', err));
+            });
+        }
+    </script>
+</body>
+</html>
